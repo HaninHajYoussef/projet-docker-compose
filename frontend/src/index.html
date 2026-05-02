@@ -1,0 +1,248 @@
+02<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Gestionnaire de Tâches</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #f0f4f8;
+      color: #333;
+      min-height: 100vh;
+    }
+    header {
+      background: #1e40af;
+      color: white;
+      padding: 20px 40px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 1.5rem; }
+    .badge {
+      background: #3b82f6;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+    }
+    main { max-width: 900px; margin: 32px auto; padding: 0 20px; }
+
+    /* Formulaire d'ajout */
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      margin-bottom: 28px;
+    }
+    .card h2 { font-size: 1.1rem; margin-bottom: 16px; color: #1e40af; }
+    .form-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    input, textarea, select {
+      flex: 1;
+      min-width: 180px;
+      padding: 10px 14px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border 0.2s;
+    }
+    input:focus, textarea:focus, select:focus { border-color: #3b82f6; }
+    textarea { resize: vertical; min-height: 60px; }
+    button {
+      padding: 10px 22px;
+      background: #1e40af;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover { background: #1d4ed8; }
+    button.danger { background: #dc2626; }
+    button.danger:hover { background: #b91c1c; }
+    button.success { background: #16a34a; }
+    button.success:hover { background: #15803d; }
+
+    /* Liste des tâches */
+    #tasks-list { display: flex; flex-direction: column; gap: 14px; }
+    .task-item {
+      background: white;
+      border-radius: 10px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .task-info { flex: 1; }
+    .task-title { font-weight: 600; font-size: 1rem; margin-bottom: 4px; }
+    .task-desc { font-size: 0.88rem; color: #6b7280; }
+    .task-status {
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .status-todo { background: #fef3c7; color: #92400e; }
+    .status-done { background: #d1fae5; color: #065f46; }
+    .task-actions { display: flex; gap: 8px; }
+    .task-actions button { padding: 6px 14px; font-size: 0.85rem; }
+
+    /* Toast notification */
+    #toast {
+      position: fixed; bottom: 28px; right: 28px;
+      background: #1e40af; color: white;
+      padding: 12px 22px; border-radius: 10px;
+      font-size: 0.92rem; display: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      z-index: 999;
+    }
+    .empty-state {
+      text-align: center; padding: 40px; color: #9ca3af; font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📋 Gestionnaire de Tâches</h1>
+  <span class="badge" id="api-status">Connexion...</span>
+</header>
+
+<main>
+  <!-- Formulaire ajout -->
+  <div class="card">
+    <h2>➕ Ajouter une tâche</h2>
+    <div class="form-row">
+      <input type="text" id="inp-title" placeholder="Titre de la tâche *" required />
+      <textarea id="inp-desc" placeholder="Description (optionnelle)"></textarea>
+      <select id="inp-status">
+        <option value="todo">À faire</option>
+        <option value="done">Terminée</option>
+      </select>
+    </div>
+    <div style="margin-top:12px">
+      <button onclick="addTask()">Ajouter</button>
+    </div>
+  </div>
+
+  <!-- Liste des tâches -->
+  <div class="card">
+    <h2>📝 Mes tâches</h2>
+    <div id="tasks-list"><div class="empty-state">Chargement...</div></div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+  // L'URL du backend est injectée par le serveur nginx (ou utilise localhost en dev)
+  const API_URL = 'http://localhost:3000';
+
+  function showToast(msg, color='#1e40af') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.background = color;
+    t.style.display = 'block';
+    setTimeout(() => t.style.display = 'none', 2500);
+  }
+
+  async function loadTasks() {
+    try {
+      const res = await fetch(`${API_URL}/api/tasks`);
+      const tasks = await res.json();
+      renderTasks(tasks);
+    } catch(e) {
+      document.getElementById('tasks-list').innerHTML =
+        '<div class="empty-state">❌ Impossible de contacter le backend</div>';
+    }
+  }
+
+  function renderTasks(tasks) {
+    const container = document.getElementById('tasks-list');
+    if (!tasks.length) {
+      container.innerHTML = '<div class="empty-state">Aucune tâche pour le moment.</div>';
+      return;
+    }
+    container.innerHTML = tasks.map(t => `
+      <div class="task-item">
+        <div class="task-info">
+          <div class="task-title">${escHtml(t.title)}</div>
+          <div class="task-desc">${escHtml(t.description || '')}</div>
+        </div>
+        <span class="task-status status-${t.status}">
+          ${t.status === 'done' ? '✅ Terminée' : '⏳ À faire'}
+        </span>
+        <div class="task-actions">
+          <button class="${t.status==='done'?'':'success'}"
+            onclick="toggleStatus(${t.id},'${t.status}','${escHtml(t.title)}','${escHtml(t.description||'')}')">
+            ${t.status === 'done' ? 'Rouvrir' : 'Terminer'}
+          </button>
+          <button class="danger" onclick="deleteTask(${t.id})">Supprimer</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function addTask() {
+    const title = document.getElementById('inp-title').value.trim();
+    const description = document.getElementById('inp-desc').value.trim();
+    const status = document.getElementById('inp-status').value;
+    if (!title) { showToast('Le titre est obligatoire !', '#dc2626'); return; }
+    await fetch(`${API_URL}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, description, status })
+    });
+    document.getElementById('inp-title').value = '';
+    document.getElementById('inp-desc').value = '';
+    showToast('Tâche ajoutée !', '#16a34a');
+    loadTasks();
+  }
+
+  async function toggleStatus(id, currentStatus, title, description) {
+    const newStatus = currentStatus === 'done' ? 'todo' : 'done';
+    await fetch(`${API_URL}/api/tasks/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, description, status: newStatus })
+    });
+    showToast('Statut mis à jour !');
+    loadTasks();
+  }
+
+  async function deleteTask(id) {
+    if (!confirm('Supprimer cette tâche ?')) return;
+    await fetch(`${API_URL}/api/tasks/${id}`, { method: 'DELETE' });
+    showToast('Tâche supprimée !', '#dc2626');
+    loadTasks();
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // Vérifier le health check
+  async function checkHealth() {
+    try {
+      const res = await fetch(`${API_URL}/health`);
+      const data = await res.json();
+      const badge = document.getElementById('api-status');
+      badge.textContent = data.status === 'healthy' ? '✅ API connectée' : '⚠️ API dégradée';
+      badge.style.background = data.status === 'healthy' ? '#16a34a' : '#d97706';
+    } catch {
+      document.getElementById('api-status').textContent = '❌ API hors ligne';
+      document.getElementById('api-status').style.background = '#dc2626';
+    }
+  }
+
+  checkHealth();
+  loadTasks();
+</script>
+</body>
+</html>

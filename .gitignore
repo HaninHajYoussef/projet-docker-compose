@@ -1,0 +1,19 @@
+# Ne jamais commiter les secrets !
+.env
+.env.local
+.env.production
+
+# Dépendances
+node_modules/
+venv/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+.docker/
